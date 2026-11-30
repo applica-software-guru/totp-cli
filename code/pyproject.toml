@@ -1,0 +1,87 @@
+[build-system]
+requires = ["hatchling"]
+build-backend = "hatchling.build"
+
+[project]
+name = "totp-authenticator-cli"
+version = "0.1.0"
+description = "Generate the TOTP two-factor codes an autonomous agent needs: accounts imported once from Google Authenticator, stored encrypted, each code handed over with the seconds it has left."
+readme = "README.md"
+requires-python = ">=3.10"
+license = { file = "LICENSE" }
+authors = [{ name = "Bruno Fortunato" }]
+keywords = ["totp", "2fa", "two-factor", "google-authenticator", "agent", "otp"]
+classifiers = [
+    "Development Status :: 3 - Alpha",
+    "Environment :: Console",
+    "Intended Audience :: Developers",
+    "Programming Language :: Python :: 3.10",
+    "Programming Language :: Python :: 3.11",
+    "Programming Language :: Python :: 3.12",
+    "Typing :: Typed",
+]
+
+# Floors are the versions actually tested in CI. typer 0.12 is explicitly unsupported:
+# it predates the API this CLI relies on.
+dependencies = [
+    "pydantic>=2.7",
+    "typer>=0.16",
+    "rich>=13",
+    # The store is encrypted, so this is not optional. A store that is *sometimes*
+    # encrypted is not a property anybody can plan around, and cryptography ships
+    # wheels for every platform and Python this package supports, so there is no
+    # build step to fail and no reason to make the property optional.
+    "cryptography>=42",
+    "tomli>=2.0; python_version < '3.11'",
+]
+
+[project.optional-dependencies]
+# No backends, no platform bindings, nothing optional: the whole tool is pure Python
+# over the standard library plus the five core packages above. A QR decoder would
+# have been the one extra (zbar needs a system library), and that is precisely why
+# the import path is paste, not camera.
+dev = [
+    "pytest>=8",
+    "ruff>=0.6",
+    "mypy>=1.11",
+]
+
+[project.scripts]
+totp = "totp_cli.cli:main"
+
+[project.urls]
+Homepage = "https://github.com/applica-software-guru/totp-cli"
+
+[tool.hatch.build.targets.wheel]
+packages = ["src/totp_cli"]
+
+[tool.hatch.build.targets.wheel.force-include]
+# The agent skill ships inside the wheel. A copy at the repository root would not.
+"src/totp_cli/skill/SKILL.md" = "totp_cli/skill/SKILL.md"
+
+[tool.hatch.build.targets.sdist]
+include = ["src/totp_cli", "tests", "README.md", "LICENSE", "pyproject.toml"]
+
+[tool.ruff]
+line-length = 100
+src = ["src", "tests"]
+
+[tool.ruff.lint]
+select = ["E", "F", "I", "UP", "B", "SIM", "C4"]
+
+[tool.ruff.lint.per-file-ignores]
+# typer idiom: Option()/Argument() defaults are function calls in the signature.
+"src/totp_cli/cli.py" = ["B008"]
+
+[tool.mypy]
+python_version = "3.10"
+strict = true
+files = ["src", "tests"]
+
+[[tool.mypy.overrides]]
+module = ["tomli"]
+ignore_missing_imports = true
+
+[tool.pytest.ini_options]
+testpaths = ["tests"]
+addopts = "-q"

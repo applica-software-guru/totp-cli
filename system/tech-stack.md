@@ -1,6 +1,6 @@
 ---
 title: "Tech Stack"
-status: new
+status: synced
 author: ""
 last-modified: "2026-11-30T00:00:00.000Z"
 version: "1.0"

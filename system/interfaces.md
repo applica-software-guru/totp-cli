@@ -1,6 +1,6 @@
 ---
 title: "Interfaces"
-status: new
+status: synced
 author: ""
 last-modified: "2026-11-30T00:00:00.000Z"
 version: "1.0"
@@ -18,7 +18,7 @@ with `-` is left alone, anything else becomes `totp code <word>`.
 
 ```
 totp [code] [NAME] [--min-validity SECONDS] [--no-wait] [--format text|json]
-totp add NAME [--issuer STR] [--digits six|eight] [--period SECONDS]
+totp add NAME [--issuer STR] [--digits 6|8] [--period SECONDS]
               [--algorithm sha1|sha256|sha512]
 totp import [--force]
 totp list [--format text|json]

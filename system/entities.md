@@ -1,6 +1,6 @@
 ---
 title: "Entities"
-status: new
+status: synced
 author: ""
 last-modified: "2026-11-30T00:00:00.000Z"
 version: "1.0"
@@ -19,7 +19,9 @@ before any crypto runs.
 
 ### DigitCount
 
-An enum: `six` | `eight`, mapping to 6 and 8. An enum rather than a bare int, so an impossible
+An enum of the two RFC 6238 digit counts, whose values are their numbers — `"6"` | `"8"`, as
+every TOTP tool spells them and as the store keeps them. An enum rather than a bare int, so an
+impossible
 value (`--digits 7`) is a usage error at parse time rather than a zero-padded oddity at generation
 time.
 
@@ -29,7 +31,7 @@ One enrolled account, without its seed — what `list` and every metadata path i
 
 - `name: str` — the key the agent calls; `^[A-Za-z0-9][A-Za-z0-9_-]*$`, never a command name
 - `issuer: str | None` — display metadata, from the URI label or the `--issuer` flag
-- `digits: DigitCount` — `six` by default
+- `digits: DigitCount` — `"6"` by default
 - `period: int` — seconds, 30 by default, 1–3600
 - `algorithm: Algorithm` — `sha1` by default
 - `added_at: datetime | None` — UTC, from the store; `None` for an environment-layer account
@@ -75,8 +77,11 @@ One account out of a URI, before it is stored:
 
 ### MigrationPayload
 
-`accounts: tuple[ParsedAccount, …]`. The decoded protobuf export: nothing but the accounts, with
-unknown fields already skipped and enum values resolved or the line refused.
+`accounts: tuple[ParsedAccount, …]` and `errors: tuple[str, …]` — the decoded export, with the
+accounts that had to be refused carried as sentences so `import` can report them as refused
+lines. One malformed account does not hold the readable ones hostage: everything that decodes
+imports, everything that does not says why, and unknown fields are skipped wire-type aware at
+every level.
 
 ### SkillState *(frozen)*
 

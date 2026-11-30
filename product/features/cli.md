@@ -1,6 +1,6 @@
 ---
 title: "CLI"
-status: new
+status: synced
 author: ""
 last-modified: "2026-11-30T00:00:00.000Z"
 version: "1.0"
@@ -41,12 +41,12 @@ argv in the console-script entry point** — never by subclassing `TyperGroup`, 
 stopped being click-based and that approach breaks silently.
 
 The rewrite is conservative: a first word that is a known command is left alone, a first word
-starting with `-` is left alone (a flag belongs to the app), and anything else becomes the argument
-of `code`. A mistyped command therefore reaches typer's own dispatch and gets `No such command`,
-rather than silently becoming `code <typo>` — which would answer "no account named 'lsit'" for
-what was actually a misspelling of `list`. The trade is symmetric and documented: an account name
-that collides with a command cannot be reached bare, which is why the store refuses those names at
-write time.
+starting with `-` is left alone (a flag belongs to the app), and anything else becomes the
+argument of `code`. A mistyped command therefore answers as an account name — `totp lsit` says
+"no account named 'lsit'" — and that is the trade, stated rather than hidden: a bare word can
+only ever mean one thing, and the thing it means is an account. The other side of the same coin
+is that an account can never be named like a command — the store refuses those names at write
+time, because the word would always mean the command
 
 ## Errors
 
