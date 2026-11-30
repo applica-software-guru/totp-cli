@@ -1,0 +1,1 @@
+totp-cli generates the time-based one-time passwords an autonomous agent needs to finish a two-factor login — a drop-in Google Authenticator for the command line: accounts are imported once from the phone's export and stored encrypted, and each run hands over the code with the seconds it has left, so the agent never touches the seed.

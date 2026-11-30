@@ -1,0 +1,37 @@
+# --- sdd -------------------------------------------------------------------
+# .sdd is committed: without it a clone is not an SDD project, and `sdd sync`
+# refuses before it can tell you why. Nothing in there is per-machine.
+#
+# config.yaml is committed too, for the project description. The remote
+# api-key must NEVER be written into it -- this repository is public, and a
+# gitignore cannot exclude one key from a tracked file. `SDD_API_KEY` in the
+# environment takes precedence over `remote.api-key`, so put it there.
+
+# --- Python ----------------------------------------------------------------
+__pycache__/
+*.py[cod]
+*$py.class
+*.egg-info/
+*.egg
+build/
+dist/
+.eggs/
+.venv/
+venv/
+env/
+uv.lock
+
+# --- Tooling ---------------------------------------------------------------
+.mypy_cache/
+.ruff_cache/
+.pytest_cache/
+.coverage
+htmlcov/
+
+# --- Node (sdd is an npm CLI) ---------------------------------------------
+node_modules/
+
+# --- Editor / OS -----------------------------------------------------------
+.DS_Store
+.vscode/
+.idea/
