@@ -107,16 +107,30 @@ def parse_migration_uri(uri: str) -> bytes:
     """``otpauth-migration://offline?data=<base64 protobuf>`` -- the protobuf bytes.
 
     Google pads the base64 when the QR is long enough to need it and drops the padding when it
-    does not, and some decoders hand over a url-safe alphabet. All three are accepted here.
+    does not, and it emits the URL-safe alphabet (``-``, ``_``); other tools emit the standard
+    one (``+``, ``/``, and ``=``). All of them are accepted here.
+
+    The ``data`` parameter is read from the raw query and percent-decoded, deliberately **not**
+    through ``parse_qsl``: that applies form rules, where an unescaped ``+`` means a space --
+    and ``+`` is a base64 character, so a form parser corrupts the payload before the decoder
+    ever sees it (BUG-002, which is why this is not a one-line ``parse_qsl`` call).
     """
     parts = urlsplit(uri.strip())
     if parts.scheme.lower() != "otpauth-migration":
         raise UriError(f"not an otpauth-migration URI: {uri[:60]!r}")
-    params = dict(parse_qsl(parts.query, keep_blank_values=True))
-    data = params.get("data", "")
+    data = _raw_query_param(parts.query, "data")
     if not data:
         raise UriError("the migration URI has no data parameter")
     return decode_lenient_base64(data)
+
+
+def _raw_query_param(query: str, name: str) -> str:
+    """One query parameter, percent-decoded but not form-decoded: ``+`` stays ``+``."""
+    for pair in query.split("&"):
+        key, _, value = pair.partition("=")
+        if unquote(key) == name:
+            return unquote(value)
+    return ""
 
 
 def decode_lenient_base64(text: str) -> bytes:

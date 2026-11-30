@@ -2,8 +2,8 @@
 title: "Import"
 status: synced
 author: ""
-last-modified: "2026-11-30T00:00:00.000Z"
-version: "1.0"
+last-modified: "2026-11-30T10:00:00.000Z"
+version: "1.1"
 ---
 
 # Import
@@ -29,18 +29,29 @@ length-delimited fields, tag skipping — with no protobuf dependency:
 
 | Field | Meaning | Mapping |
 | --- | --- | --- |
-| 1 (bytes) | the seed | base32, as-is |
+| 1 (bytes) | the seed, **raw key bytes** — not base32 text | base32-encoded for the store |
 | 2 (string) | account name | shown in the app |
 | 3 (string) | issuer | shown in the app |
-| 4 (enum) | 0 unspecified, 1 HOTP, 2 TOTP | 1 is skipped; everything else is TOTP |
-| 5 (enum) | 0 unspecified, 1 SHA-1, 2 SHA-256, 3 SHA-512 | 0 → SHA-1; other values are refused |
-| 6 (enum) | 0 unspecified, 1 six digits, 2 eight | 0 → six |
+| 4 (enum) | 0 unspecified, 1 SHA-1, 2 SHA-256, 3 SHA-512, 4 MD5 | 0 → SHA-1; 4 and anything else refused |
+| 5 (enum) | 0 unspecified, 1 six digits, 2 eight | 0 → six |
+| 6 (enum) | 0 unspecified, 1 HOTP, 2 TOTP | 0 → TOTP; 1 triggers the skip |
 | 7 (varint) | HOTP counter | only read for the skip message |
 
-**Unknown fields are skipped, wire-type aware** — a future Google payload with an extra field
-imports the accounts it can rather than failing whole. The top-level message skips unknown fields
-the same way. The base64 itself is decoded leniently: url-safe or standard alphabet, padded or not,
-whitespace ignored.
+The field numbers are the ones every decoder of this format agrees on, and the wire carries the
+**key bytes**, not the base32 text the phone displays. Both of those were wrong in the first
+version, and the tests could not see it because they built their fixtures with the same mistake —
+the reason one fixture is now shaped from the schema and asserts its expected values
+independently (BUG-001). A secret that arrives as base32 text — which other exporters emit — is
+still accepted; the two spellings are told apart by content, since a raw key landing entirely
+inside the base32 alphabet is about a 1-in-10^25 coincidence.
+
+**Unknown fields are skipped, wire-type aware**, at every level — a future Google payload with an
+extra field imports the accounts it can rather than failing whole. The top-level message skips
+`version`, `batch_size`, `batch_index` and anything else the same way. The base64 itself is
+decoded leniently: url-safe or standard alphabet, padded or not, whitespace ignored. The `data`
+parameter is percent-decoded but **not** form-decoded: an unescaped `+` there is a base64
+character, not a space, and a form parser corrupts the payload before the decoder sees it
+(BUG-002).
 
 **The setup URI — `otpauth://totp/Issuer:Name?secret=…&issuer=…&digits=…&period=…&algorithm=…`.**
 The URI behind the QR a service shows at enrollment, offered as "can't scan?" text on most setup

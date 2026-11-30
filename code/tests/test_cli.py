@@ -261,12 +261,21 @@ def test_import_reads_the_google_authenticator_export(runner: CliRunner, clock: 
 
 
 def test_import_skips_hotp_accounts_with_the_reason(runner: CliRunner, clock: FakeClock) -> None:
-    from tests.test_migration import account, account_bytes, int_field, payload, text_field
+    from tests.test_migration import (
+        KEY,
+        account,
+        account_bytes,
+        bytes_field,
+        int_field,
+        payload,
+        text_field,
+    )
 
+    # Schema order: 1 secret, 2 name, 6 type (1 = HOTP), 7 counter.
     hotp = account_bytes(
-        text_field(1, "JBSWY3DPEHPK3PXP"),
+        bytes_field(1, KEY),
         text_field(2, "bank"),
-        int_field(4, 1),
+        int_field(6, 1),
         int_field(7, 41),
     )
     import base64

@@ -10,23 +10,29 @@ Unknown fields are skipped, wire-type aware, at every level: a future payload wi
 imports the accounts it can rather than failing whole, and a payload that cannot be parsed at all
 names the byte that stopped making sense.
 
-Field map of ``MigrationPayload.Account``:
+Field map of ``MigrationPayload.OtpParameters`` -- the schema every decoder of this format
+agrees on, and the one a real export uses (BUG-001: an earlier version had 4/5/6 shuffled, and
+the tests shared the mistake, so nothing failed loudly):
 
 ======  ===========  ==========================================================
 field   wire         meaning
 ======  ===========  ==========================================================
-1       bytes        the seed, base32-encoded, as bytes
+1       bytes        the seed, **raw key bytes** -- not base32 text
 2       string      the account name, as the app shows it
 3       string      the issuer, as the app shows it
-4       varint      0 unspecified, 1 HOTP, 2 TOTP
-5       varint      0 unspecified, 1 SHA-1, 2 SHA-256, 3 SHA-512
-6       varint      0 unspecified, 1 six digits, 2 eight
+4       varint      algorithm: 0 unspecified, 1 SHA-1, 2 SHA-256, 3 SHA-512, 4 MD5
+5       varint      digits: 0 unspecified, 1 six, 2 eight
+6       varint      type: 0 unspecified, 1 HOTP, 2 TOTP
 7       varint      the HOTP counter
 ======  ===========  ==========================================================
+
+Top-level fields are ``1 otp_parameters``, ``2 version``, ``3 batch_size``, ``4 batch_index``;
+the last three are read by nothing and skipped.
 """
 
 from __future__ import annotations
 
+import base64
 from collections.abc import Iterator
 
 from pydantic import BaseModel, ConfigDict, SecretStr
@@ -38,12 +44,17 @@ from totp_cli.uris import ParsedAccount
 _TOTP = 2
 _HOTP = 1
 
-#: 0 is "unspecified" in both enums, and the unspecified value means the default the app itself
-#: would use: SHA-1 and six digits. Every other number is refused rather than guessed, because
+#: 0 is "unspecified" in every enum, and the unspecified value means the default the app itself
+#: would use: SHA-1, six digits, TOTP. Every other number is refused rather than guessed, because
 #: a digest that differs between the phone and this tool produces codes no server accepts, and
 #: the difference is invisible from the outside.
 _ALGORITHMS = {0: otp.SHA1, 1: otp.SHA1, 2: otp.SHA256, 3: otp.SHA512}
 _DIGITS = {0: 6, 1: 6, 2: 8}
+_TYPES = {0: "totp", 1: "hotp", 2: "totp"}
+
+#: What the base32 *text* spelling of a seed can contain. Used to tell that spelling from the
+#: raw-key-bytes one without a version field to consult -- see ``_seed_text``.
+_BASE32_ALPHABET = frozenset("ABCDEFGHIJKLMNOPQRSTUVWXYZ234567")
 
 #: The export carries no period field anywhere -- Google Authenticator generates every TOTP at
 #: 30 seconds and the payload assumes it. This constant is that assumption, written down.
@@ -167,15 +178,13 @@ def _account(data: bytes) -> ParsedAccount:
             issuer = _as_text(value, "issuer")
         elif field == 4 and wire == 0:
             assert isinstance(value, int)
-            # 0 unspecified counts as TOTP: the export comes from Google Authenticator, whose
-            # accounts are TOTP, and 1 -- the only value that means something else -- is HOTP.
-            kind = "hotp" if value == _HOTP else "totp"
+            algorithm = _algorithm(value, name)
         elif field == 5 and wire == 0:
             assert isinstance(value, int)
-            algorithm = _algorithm(value, name)
+            digits = _digit_count(value, name)
         elif field == 6 and wire == 0:
             assert isinstance(value, int)
-            digits = _digit_count(value, name)
+            kind = _kind(value, name)
         elif field == 7 and wire == 0:
             assert isinstance(value, int)
             counter = value
@@ -184,12 +193,7 @@ def _account(data: bytes) -> ParsedAccount:
 
     if not secret:
         raise MigrationError(f"the account {name or '<unnamed>'!r} carries no seed")
-    try:
-        secret_text = secret.decode("ascii").upper()
-    except UnicodeDecodeError as exc:
-        raise MigrationError(
-            f"the seed of {name or '<unnamed>'!r} is not base32 text ({exc})"
-        ) from exc
+    secret_text = _seed_text(secret, name)
     try:
         # Validated here, so nothing downstream stores an unusable seed; and refused as a
         # MigrationError so the account reports as a refused line instead of failing the
@@ -213,6 +217,29 @@ def _account(data: bytes) -> ParsedAccount:
     )
 
 
+def _seed_text(raw: bytes, name: str | None) -> str:
+    """The seed as base32 text, from whichever spelling the payload carries.
+
+    Google Authenticator puts the **raw key bytes** in this field (BUG-001: the first version
+    of this decoder read it as ASCII and refused every real export). Some other exporters put
+    the base32 text there instead, so both are accepted.
+
+    The ambiguity is decided by content, not by guessing: base32 text consists only of A-Z and
+    2-7 (plus optional padding and whitespace), and a random key landing entirely inside that
+    26-character slice of the byte range is about 1 in 10^25 over a 20-byte secret. Anything
+    else is key material, and is encoded for the store -- which is the spelling the rest of the
+    tool works in.
+    """
+    try:
+        text = raw.decode("ascii").strip()
+    except UnicodeDecodeError:
+        return base64.b32encode(raw).decode("ascii").rstrip("=")
+    compact = "".join(text.split()).upper().rstrip("=")
+    if len(compact) >= 16 and all(ch in _BASE32_ALPHABET for ch in compact):
+        return compact
+    return base64.b32encode(raw).decode("ascii").rstrip("=")
+
+
 def _as_text(value: bytes, what: str) -> str:
     try:
         return value.decode("utf-8")
@@ -223,8 +250,10 @@ def _as_text(value: bytes, what: str) -> str:
 def _algorithm(value: int, name: str | None) -> str:
     found = _ALGORITHMS.get(value)
     if found is None:
+        # MD5 (4) lands here too: the app can emit it, this tool will not compute it, and a
+        # digest guessed wrong produces codes no server accepts.
         raise MigrationError(
-            f"the account {name or '<unnamed>'!r} uses digest {value}, which is not one of "
+            f"the account {name or '<unnamed>'!r} uses algorithm {value}, which is not one of "
             "SHA-1, SHA-256, SHA-512. Refusing rather than guessing a different one, because a "
             "mismatch produces codes no server accepts"
         )
@@ -237,5 +266,15 @@ def _digit_count(value: int, name: str | None) -> int:
         raise MigrationError(
             f"the account {name or '<unnamed>'!r} uses digit count {value}, which is neither "
             "six nor eight"
+        )
+    return found
+
+
+def _kind(value: int, name: str | None) -> str:
+    found = _TYPES.get(value)
+    if found is None:
+        raise MigrationError(
+            f"the account {name or '<unnamed>'!r} has type {value}, which is neither HOTP nor "
+            "TOTP"
         )
     return found

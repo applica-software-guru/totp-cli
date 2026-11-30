@@ -110,7 +110,7 @@ Under the CLI, importable and typed:
 
 ```python
 from totp_cli.accounts import Accounts, check_name
-from totp_cli.migration import decode as decode_migration
+from totp_cli.migration import decode as decode_migration  # → MigrationPayload(accounts, errors)
 from totp_cli.otp import hotp, seconds_remaining, totp, decode_seed
 from totp_cli.uris import parse_otpauth, parse_migration_uri
 from totp_cli.errors import TotpError, AccountNotFoundError, SeedError

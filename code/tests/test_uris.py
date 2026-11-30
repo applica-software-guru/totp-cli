@@ -123,3 +123,16 @@ def test_an_undecodable_payload_is_refused() -> None:
 def test_lenient_base64_matches_the_strict_one_on_valid_input() -> None:
     data = bytes(range(64))
     assert decode_lenient_base64(base64.b64encode(data).decode()) == data
+
+
+def test_a_payload_whose_base64_contains_plus_and_slash_survives_the_query() -> None:
+    # BUG-002: parse_qsl turns an unescaped `+` into a space, and base64 is full of them.
+    # These bytes are chosen so the standard alphabet produces both `+` and `/`.
+    data = bytes.fromhex("fbffbf" * 8)
+    encoded = base64.b64encode(data).decode("ascii")
+    assert "+" in encoded and "/" in encoded
+    assert parse_migration_uri(f"otpauth-migration://offline?data={encoded}") == data
+    # Percent-escaped, the spelling a correctly built URI uses: also fine.
+    from urllib.parse import quote
+
+    assert parse_migration_uri(f"otpauth-migration://offline?data={quote(encoded)}") == data
