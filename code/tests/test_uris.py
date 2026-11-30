@@ -136,3 +136,32 @@ def test_a_payload_whose_base64_contains_plus_and_slash_survives_the_query() -> 
     from urllib.parse import quote
 
     assert parse_migration_uri(f"otpauth-migration://offline?data={quote(encoded)}") == data
+
+
+# --- BUG-003: a corrupt payload names the culprit ----------------------------------------------
+
+
+def test_a_literal_percent_is_named_and_explained() -> None:
+    # What double encoding leaves behind: %3D%3D arrived as %253D%253D and was unquoted once.
+    with pytest.raises(UriError) as caught:
+        parse_migration_uri("otpauth-migration://offline?data=ClAK%253D%253D")
+    message = str(caught.value)
+    assert "'%' at offset 4 is not base64" in message
+    assert "percent-encoded twice" in message
+    assert "pipe the file" in message
+
+
+def test_any_other_stray_character_is_named_with_its_offset() -> None:
+    with pytest.raises(UriError) as caught:
+        parse_migration_uri("otpauth-migration://offline?data=ClAK!EAA")
+    assert "'!' at offset 4 is not base64" in str(caught.value)
+
+
+def test_a_truncated_payload_says_so_instead_of_blaming_a_character() -> None:
+    # Nine characters: no stray character to name, so the message must point at the length and
+    # at pasting it again, or the caller will hunt for a bad byte that is not there.
+    with pytest.raises(UriError) as caught:
+        parse_migration_uri("otpauth-migration://offline?data=ClAKEEAAA")
+    message = str(caught.value)
+    assert "one character too many for base64" in message
+    assert "paste it again from the source" in message

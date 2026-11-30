@@ -38,6 +38,11 @@ class ParsedAccount(BaseModel):
 
 
 _T = TypeVar("_T")
+
+#: What base64 may contain. Used only to name the culprit in a refusal, never to accept input.
+_BASE64_ALPHABET = frozenset(
+    "ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz0123456789+/"
+)
 _DIGIT_CHOICES: dict[str, int] = {"6": 6, "8": 8}
 _ALGORITHM_CHOICES: dict[str, str] = {
     "sha1": otp.SHA1,
@@ -134,13 +139,47 @@ def _raw_query_param(query: str, name: str) -> str:
 
 
 def decode_lenient_base64(text: str) -> bytes:
-    """Base64 in either alphabet, padded or not, with whitespace ignored."""
+    """Base64 in either alphabet, padded or not, with whitespace ignored.
+
+    When it fails, the message names the character and where it is, because this failure is
+    always the caller's input -- a truncated paste, a shell that ate something, a URI encoded
+    twice on its way through a browser or a chat -- and three dead ends reading identically
+    "not decodable" cost a guessing session (BUG-003).
+    """
     cleaned = "".join(text.split()).translate(str.maketrans("-_", "+/"))
     padded = cleaned + "=" * (-len(cleaned) % 4)
     try:
         return base64.b64decode(padded, validate=True)
     except (binascii.Error, ValueError) as exc:
-        raise UriError(f"the payload is not decodable base64 ({exc})") from exc
+        raise UriError(
+            f"the payload is not decodable base64 ({exc}). {_base64_hint(cleaned)}"
+        ) from exc
+
+
+def _base64_hint(cleaned: str) -> str:
+    """What to do about a payload the decoder refused: the culprit, and the likely cause."""
+    for offset, char in enumerate(cleaned):
+        if char not in _BASE64_ALPHABET and char != "=":
+            if char == "%":
+                return (
+                    f"{char!r} at offset {offset} is not base64. A literal % means the URI was "
+                    "percent-encoded twice (% became %25), which a browser or a chat app does "
+                    "when the string is copied from something that displays it as a link. Paste "
+                    "it again from the source -- or put it in a file and pipe the file"
+                )
+            return (
+                f"{char!r} at offset {offset} is not base64; the payload uses A-Z, a-z, 0-9, "
+                "+, / and = (or - and _) only"
+            )
+    if len(cleaned) % 4 == 1:
+        return (
+            "the payload has one character too many for base64; it was probably truncated "
+            "or extended on the way here -- paste it again from the source"
+        )
+    return (
+        "the payload ends in the wrong padding; it may be truncated. Paste it again from the "
+        "source, or put it in a file and pipe the file"
+    )
 
 
 def _choice(raw: str, table: Mapping[str, _T], what: str) -> _T:
