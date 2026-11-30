@@ -176,6 +176,7 @@ KNOWN_FLAGS = {
     "--force",
     "--min-validity",
     "--no-wait",
+    "--at",
     "--issuer",
     "--digits",
     "--period",

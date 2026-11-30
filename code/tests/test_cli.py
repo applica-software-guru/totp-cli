@@ -446,3 +446,37 @@ def test_the_real_clock_agrees_with_the_fake_one(runner: CliRunner) -> None:
     result = invoke(runner, "code", "github")
     after = real_time.time()
     assert result.stdout in {totp(seed, at=before), totp(seed, at=after)}
+
+
+# --- --at: proving a clock disagreement --------------------------------------------------------
+
+
+def test_at_generates_for_an_explicit_moment(runner: CliRunner, clock: FakeClock) -> None:
+    add_account(runner)
+    moment = 1_000_050.0  # one step after the fixture's boundary, not `now`
+    result = invoke(runner, "code", "github", "--at", str(moment))
+    assert result.stdout == totp(RAW, at=moment)
+    assert result.stdout != code_at(clock)
+
+
+def test_at_skips_the_freshness_wait(runner: CliRunner, monkeypatch: pytest.MonkeyPatch) -> None:
+    # A caller comparing against a phone wants the code for that moment, not a sleep that hides
+    # the skew it is trying to measure.
+    clock = FakeClock(1_000_048.0)  # 2s left: under the floor, but --at means "this moment"
+    monkeypatch.setattr(cli, "time", clock)
+    add_account(runner)
+    result = invoke(runner, "code", "github", "--at", "1000048")
+    assert result.stdout == totp(RAW, at=1_000_048.0)
+    assert clock.slept == []
+    assert "waited" not in strip_ansi(result.stderr)
+
+
+def test_the_sweep_finds_the_neighbouring_step(runner: CliRunner, clock: FakeClock) -> None:
+    # The documented diagnostic: if the phone's code appears at -30 or +30, the seed is right and
+    # the clock is off by that much.
+    add_account(runner)
+    now = int(clock.time())
+    codes = [invoke(runner, "code", "github", "--at", str(now + d)).stdout for d in (-30, 0, 30)]
+    assert codes[1] == code_at(clock)
+    assert len(set(codes)) == 3
+    assert codes[0] == totp(RAW, at=now - 30)

@@ -2,8 +2,8 @@
 title: "Code Generation"
 status: synced
 author: ""
-last-modified: "2026-11-30T00:00:00.000Z"
-version: "1.0"
+last-modified: "2026-11-30T11:00:00.000Z"
+version: "1.1"
 ---
 
 # Code Generation
@@ -72,6 +72,23 @@ The name may be omitted when the store holds **exactly one** account — there i
 disambiguate, and `totp` with one account enrolled should just work. With several, omitting it is
 an error that names the count and points at `totp list`; with none, it is the missing-account
 error that tells the agent what to ask the user for.
+
+## Diagnosing a clock that disagrees with the phone
+
+`--at EPOCH` generates the code for a given Unix moment instead of now, and skips the freshness
+guarantee: an explicit moment is not a caller that needs a code to type. It exists for one
+question — *the phone shows a different number, whose fault is it?* — and it answers it by
+letting the caller sweep the neighbouring steps:
+
+```bash
+now=$(date +%s)
+for d in -60 -30 0 30 60; do echo "$d: $(totp code github --at $((now + d)))"; done
+```
+
+If the phone's number appears at `-30` or `+30`, the seed and the parameters are right and the
+machine's clock is off by that much: nothing about the account is wrong, and no amount of
+retrying will help. If the number appears nowhere in the sweep, the seed or the parameters
+differ from what the phone holds, and the account has to be added again.
 
 ## The clock
 

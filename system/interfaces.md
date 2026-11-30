@@ -17,7 +17,7 @@ with `-` is left alone, anything else becomes `totp code <word>`.
 ### Commands
 
 ```
-totp [code] [NAME] [--min-validity SECONDS] [--no-wait] [--format text|json]
+totp [code] [NAME] [--min-validity SECONDS] [--no-wait] [--at EPOCH] [--format text|json]
 totp add NAME [--issuer STR] [--digits 6|8] [--period SECONDS]
               [--algorithm sha1|sha256|sha512]
 totp import [--force]
@@ -32,7 +32,9 @@ totp --version
 
 The account name may be omitted when exactly one account is stored. `--min-validity` (default 5)
 waits across the step boundary when fewer seconds remain, at most one step, and is a usage error
-at or above the account's period; `--no-wait` is `--min-validity 0`.
+at or above the account's period; `--no-wait` is `--min-validity 0`; `--at EPOCH` generates
+for an explicit Unix moment and skips the wait, which is how a caller proves a clock disagreement
+instead of guessing at one.
 
 stdout, text: the digits, no trailing newline. When a wait happened, one line on stderr:
 `waited 4.1s for a fresh code`. JSON: the `Code` model as an object.

@@ -110,10 +110,19 @@ each attempt is a login attempt as far as the server is concerned.
 
 ## The clock, when everything fails
 
-If *every* code for *every* account is rejected, the machine's clock has drifted beyond the
-step. The tool does not check the time against the network — it is a drop-in, and agent machines
-are routinely offline. Tell the user to check the system clock; do not try to compensate by
-calling the tool repeatedly, which does not move time.
+The tool does not check the time against the network — it is a drop-in, and agent machines are
+routinely offline. When the code you generate is simply *not the number the phone is showing*,
+the seed is usually right and the clock is wrong. Prove it instead of guessing:
+
+```bash
+now=$(date +%s)
+for d in -60 -30 0 30 60; do echo "$d: $(totp code NAME --at $((now + d)))"; done
+```
+
+If the phone's number appears at `-30` or `+30`, the parameters are right and this machine's
+clock is off by that much: tell the user, and do not keep generating codes. If it appears
+nowhere in the sweep, the stored seed or its parameters differ from the phone's, and the account
+has to be added again — `totp add NAME` or `totp import`, by the user.
 
 ## Managing the skill itself
 

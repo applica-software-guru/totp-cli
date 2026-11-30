@@ -125,6 +125,16 @@ MinValidityOption = Annotated[
     ),
 ]
 
+AtOption = Annotated[
+    float | None,
+    typer.Option(
+        "--at",
+        help="Generate for this Unix moment instead of now (skips the freshness wait). Use it "
+        "to check whether a phone and this machine disagree about the time.",
+        metavar="EPOCH",
+    ),
+]
+
 NoWaitOption = Annotated[
     bool,
     typer.Option(
@@ -194,6 +204,18 @@ def _await_fresh(min_validity: float, period: int) -> tuple[float, float]:
     return time.time(), waited
 
 
+def _moment(min_validity: float, period: int, at: float | None) -> tuple[float, float]:
+    """Which moment to generate for: the one asked for, or now with the freshness guarantee.
+
+    ``--at`` skips the wait on purpose. An explicit moment is a caller comparing this machine
+    against a phone, and sleeping through a boundary would answer a question nobody asked --
+    worse, it would hide the very skew it was invoked to measure.
+    """
+    if at is not None:
+        return at, 0.0
+    return _await_fresh(min_validity, period)
+
+
 # --- code --------------------------------------------------------------------------------------
 
 
@@ -205,6 +227,7 @@ def code(
     ] = None,
     min_validity: MinValidityOption = DEFAULT_MIN_VALIDITY,
     no_wait: NoWaitOption = False,
+    at: AtOption = None,
     format: FormatOption = OutputFormat.TEXT,
 ) -> None:
     """The code for an account, with a guaranteed minimum of the step still ahead of it.
@@ -233,7 +256,7 @@ def code(
         # account was enrolled wrong or the store is corrupt, and retrying the same call
         # cannot change either.
         _fail(exc)
-    at, waited = _await_fresh(min_validity, stored.period)
+    at, waited = _moment(min_validity, stored.period, at)
     if waited:
         _say("waited {waited:.1f}s for a fresh code", waited=waited)
     value = totp(
