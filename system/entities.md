@@ -92,6 +92,8 @@ Where the skill is, and whether it matches the bundled copy: `scope`, `path`, `i
 ## Agent Notes
 
 - The seed crosses module boundaries only as `SecretStr`, and only into `otp` functions as bytes.
+- `ParsedAccount.secret` holds base32 *text*, produced from the wire's raw key bytes and never
+  inferred from their content: a key may legitimately look like base32 (BUG-004).
   No model ever carries `seed: str`.
 - `list` output is `AccountEntry`; there is no model that combines a seed with more than one
   account at a time.

@@ -120,14 +120,19 @@ def test_the_raw_secret_is_base32_encoded_not_decoded_as_text() -> None:
     assert base64.b32decode(KEY_BASE32 + "=" * (-len(KEY_BASE32) % 8)) == KEY
 
 
-def test_the_base32_text_spelling_is_still_accepted() -> None:
-    # Other exporters put the display spelling in the field instead of the key. Both are seeds,
-    # and the store should not care which tool produced the file.
-    raw = bytes_field(1, KEY_BASE32.encode("ascii"))
-    parsed = migration.decode(
-        payload(account_bytes(raw, text_field(2, "alice")))
-    ).accounts[0]
-    assert parsed.secret.get_secret_value() == KEY_BASE32
+def test_a_key_that_looks_like_base32_text_is_used_as_the_key() -> None:
+    # BUG-004: a service can generate its key *as* a base32-looking string, and the phone uses
+    # those bytes as the key. Decoding them as if they were the display spelling produces a
+    # perfectly plausible code the phone never shows -- the quietest possible failure.
+    looks_like_text = b"FEO4QDRDFX3T5JWY"  # 16 bytes, all inside the base32 alphabet
+    raw = account_bytes(bytes_field(1, looks_like_text), text_field(2, "alice"))
+    parsed = migration.decode(payload(raw)).accounts[0]
+    stored = parsed.secret.get_secret_value()
+    # The stored spelling is base32 of the key, and it round-trips back to those exact bytes.
+    assert stored == base64.b32encode(looks_like_text).decode("ascii").rstrip("=")
+    assert base64.b32decode(stored + "=" * (-len(stored) % 8)) == looks_like_text
+    # And NOT the 10 bytes a base32 decode of the text would give.
+    assert base64.b32decode(looks_like_text) != looks_like_text
 
 
 def test_a_binary_secret_that_is_not_ascii_is_still_a_seed() -> None:

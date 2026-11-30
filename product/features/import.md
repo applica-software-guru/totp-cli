@@ -41,9 +41,14 @@ The field numbers are the ones every decoder of this format agrees on, and the w
 **key bytes**, not the base32 text the phone displays. Both of those were wrong in the first
 version, and the tests could not see it because they built their fixtures with the same mistake —
 the reason one fixture is now shaped from the schema and asserts its expected values
-independently (BUG-001). A secret that arrives as base32 text — which other exporters emit — is
-still accepted; the two spellings are told apart by content, since a raw key landing entirely
-inside the base32 alphabet is about a 1-in-10^25 coincidence.
+independently (BUG-001).
+
+**The field is the key, always.** Base32 is how a seed is displayed and stored, never something
+inferred from the bytes: a service may generate a key that *is* a base32-looking string, and the
+phone uses those bytes as the key. An earlier version guessed between the two spellings by
+content and decoded such a key into different bytes, producing plausible codes the phone never
+shows — a failure with no error in it, caught only by comparing against the phone, which the
+`--at` sweep makes possible (BUG-004).
 
 **Unknown fields are skipped, wire-type aware**, at every level — a future Google payload with an
 extra field imports the accounts it can rather than failing whole. The top-level message skips

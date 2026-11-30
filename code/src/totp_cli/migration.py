@@ -52,10 +52,6 @@ _ALGORITHMS = {0: otp.SHA1, 1: otp.SHA1, 2: otp.SHA256, 3: otp.SHA512}
 _DIGITS = {0: 6, 1: 6, 2: 8}
 _TYPES = {0: "totp", 1: "hotp", 2: "totp"}
 
-#: What the base32 *text* spelling of a seed can contain. Used to tell that spelling from the
-#: raw-key-bytes one without a version field to consult -- see ``_seed_text``.
-_BASE32_ALPHABET = frozenset("ABCDEFGHIJKLMNOPQRSTUVWXYZ234567")
-
 #: The export carries no period field anywhere -- Google Authenticator generates every TOTP at
 #: 30 seconds and the payload assumes it. This constant is that assumption, written down.
 EXPORT_PERIOD = 30
@@ -218,25 +214,18 @@ def _account(data: bytes) -> ParsedAccount:
 
 
 def _seed_text(raw: bytes, name: str | None) -> str:
-    """The seed as base32 text, from whichever spelling the payload carries.
+    """The raw key bytes, in the base32 spelling the store works in.
 
-    Google Authenticator puts the **raw key bytes** in this field (BUG-001: the first version
-    of this decoder read it as ASCII and refused every real export). Some other exporters put
-    the base32 text there instead, so both are accepted.
+    The field is the key. Always. Base32 is how a seed is *displayed* and how the store keeps
+    it -- never something to be inferred from the bytes themselves.
 
-    The ambiguity is decided by content, not by guessing: base32 text consists only of A-Z and
-    2-7 (plus optional padding and whitespace), and a random key landing entirely inside that
-    26-character slice of the byte range is about 1 in 10^25 over a 20-byte secret. Anything
-    else is key material, and is encoded for the store -- which is the spelling the rest of the
-    tool works in.
+    An earlier version guessed between two spellings by content, treating bytes that sat
+    entirely inside the base32 alphabet as text and decoding them. A service whose key *is* a
+    base32-looking string -- 16 characters of it, exactly like the display form -- then had its
+    key silently turned into 10 different bytes, producing plausible codes the phone never
+    showed (BUG-004). The guess was invented for tolerance, with no real sample behind it; both
+    real exports seen carry raw key material, including that one.
     """
-    try:
-        text = raw.decode("ascii").strip()
-    except UnicodeDecodeError:
-        return base64.b32encode(raw).decode("ascii").rstrip("=")
-    compact = "".join(text.split()).upper().rstrip("=")
-    if len(compact) >= 16 and all(ch in _BASE32_ALPHABET for ch in compact):
-        return compact
     return base64.b32encode(raw).decode("ascii").rstrip("=")
 
 
