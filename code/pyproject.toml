@@ -4,7 +4,7 @@ build-backend = "hatchling.build"
 
 [project]
 name = "totp-authenticator-cli"
-version = "0.1.0"
+version = "0.1.1"
 description = "Generate the TOTP two-factor codes an autonomous agent needs: accounts imported once from Google Authenticator, stored encrypted, each code handed over with the seconds it has left."
 readme = "README.md"
 requires-python = ">=3.10"
